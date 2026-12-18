@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATAR reverse engineer</title>
+<meta name="claude:search" content="A statistical ATAR calculator for NSW HSC students at top schools. Pick a school, enter HSC subjects and school ranks to see a predicted ATAR as a probability curve, then set a target ATAR and see the rank needed in each subject. Black, white and highlighter yellow, with the full maths worked step by step. Also known as an HSC scaling calculator, rank calculator or ATAR estimator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#0c0c0b,#f4f4f0);--mut:light-dark(#5a5a55,#b3b3ac);--pl:light-dark(#e9e9e5,#2a2a28);--ln:light-dark(#bdbdb7,#4c4c48);--hi:#ffe600;--nx:light-dark(#1f45ff,#8ea2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.band>*{max-width:1160px;margin-inline:auto}.pl{background:var(--pl)}
+h1{font-size:20px;font-weight:700;line-height:1.2;margin:0}h2{font-size:clamp(26px,4vw,36px);font-weight:500;line-height:1.1;margin:0 auto 10px;text-wrap:balance}
+p{margin:0 0 14px;max-width:68ch}.band>p{margin-inline:auto}.band>p>span{display:block;max-width:68ch}.mut{color:var(--mut)}
+button,input,select{font:inherit;color:inherit;min-height:44px;border:1px solid var(--ln);background:var(--bg);border-radius:4px;padding:8px 10px}
+button{cursor:pointer;font-weight:500}button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+label{font-size:14px;color:var(--mut);display:block}label input,label select{display:block;width:100%;color:var(--ink);margin-top:3px;font-size:16px}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.chip{color:inherit;text-decoration:none;border:1px solid var(--ln);border-radius:999px;padding:10px 16px;font-weight:500;min-height:44px}.chip.nx{border:2px solid var(--nx);color:var(--nx)}
+.top{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:18px}.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.read{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 32px;align-items:start}.read .mut{margin-top:8px}
+.big{font-size:clamp(56px,13vw,116px);font-weight:500;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.big mark{background:var(--hi);color:#0c0c0b;padding:0 .08em;line-height:1;display:inline-block}
+#curve{display:block;width:100%;height:clamp(210px,32vw,330px);margin-top:14px}
+.tgt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 20px;align-items:center;margin-top:10px}
+.tn{width:7.5em}.tn input{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+input[type=range]{height:44px;margin:0}input[type=range]::-webkit-slider-thumb{width:28px;height:28px}
+#curve{touch-action:pan-y;cursor:ew-resize}
+</style>
+<section class="band">
+ <div class="top"><h1>ATAR reverse engineer</h1><a href="#settings" class="chip" id="schchip"></a></div>
+ <div class="read"><div><div class="big" id="med">–</div><div id="range" class="mut">Middle estimate</div></div>
+ <div><div class="big"><mark id="prob">–</mark></div><div id="problab" class="mut">Chance of target</div></div></div>
+ <svg id="curve" role="img" aria-label="Probability curve of predicted ATAR, with the area at or above the target highlighted"></svg>
+ <div class="tgt"><label for="target">Target ATAR <span class="mut">(drag here or on the chart)</span><input type="range" id="target" min="0" max="1000" step="1"></label><label for="tnum" class="tn">Exact<input id="tnum" type="number" inputmode="decimal" min="30" max="99.95" step="0.05"></label></div>
+ <div class="tabs" id="presets" style="margin-top:8px"></div>
+</section>
+
+<style>
+.row{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,.8fr) minmax(0,.9fr) minmax(0,1.1fr) 44px;gap:10px;align-items:end;padding:14px 0;border-top:1px solid var(--ln)}
+.row .est{font-size:15px;line-height:1.3;padding-bottom:4px}.row .est b{font-size:20px;font-weight:700}.x{padding:0;font-size:22px}.act{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin-top:16px}.act label{flex:1 1 240px;max-width:420px}
+#warn{font-weight:700}#warn:empty{display:none}
+@media(max-width:700px){.row{grid-template-columns:repeat(2,minmax(0,1fr)) 44px}.row>label:first-child{grid-column:1/3}.row .x{grid-column:3;grid-row:1}.row .est{grid-column:1/-1}}
+</style>
+<section class="band pl">
+ <h2>Your subjects and ranks</h2>
+ <p id="sample">These ranks are placeholders: the middle of each estimated cohort. Type your real ones over the top.</p>
+ <p id="warn" role="status"></p>
+ <div id="rows"></div>
+ <div class="act"><button id="add">Add a subject</button><button id="reset">Start again</button></div>
+</section>
+
+<style>
+.need{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2.4fr) minmax(0,1.5fr);gap:6px 22px;align-items:center;padding:14px 0;border-top:1px solid var(--ln)}
+.trk{position:relative;height:30px;margin-inline:9px}.trk::before{content:"";position:absolute;inset:14px -9px auto;height:2px;background:var(--ln)}
+.trk i{position:absolute;top:6px;width:18px;height:18px;margin-left:-9px;border-radius:50%;border:2px solid var(--ink);background:var(--bg)}.trk i.b{background:var(--hi);border-color:#0c0c0b;outline:1px solid var(--ink)}.trk u{position:absolute;top:11px;height:8px;background:var(--hi)}
+.need b{font-size:18px}.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+@media(max-width:700px){.need{grid-template-columns:minmax(0,1fr) auto}.need>:nth-child(2){grid-column:1/-1;grid-row:2}}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 5em;gap:12px;align-items:center;padding:6px 0}.bar i{display:block;height:20px;background:var(--ink)}.bar i.h{background:var(--hi);outline:1px solid var(--ink)}.bar b{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:480px){.bar{grid-template-columns:minmax(0,8em) minmax(0,1fr) 4em;font-size:15px}}
+</style>
+<style>
+.sch{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin:8px auto 18px}.sch button{text-align:left;line-height:1.25;padding:10px 12px}.sch small{display:block;font-weight:400;opacity:.75;font-size:13px}
+.sch .nx{border:2px solid var(--nx);color:var(--nx)}.sch .nx[aria-pressed=true]{background:var(--nx);color:var(--bg);border-color:var(--nx)}
+#r27{border:2px solid var(--nx);border-radius:6px;padding:16px;margin:0 auto 20px}#r27[hidden]{display:none}#r27 h3{margin:0 0 6px;color:var(--nx)}
+.r27{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end;padding:8px 0;border-top:1px solid var(--ln)}
+.set{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-width:520px}
+</style>
+<section class="band" id="settings"><h2>Settings</h2>
+ <p><b>School data.</b> Each school's 2026 Band 6 results set how strong its cohort is in each subject, and how many students likely sat it.</p>
+ <div class="sch" id="sch-btns"></div>
+ <div id="r27" hidden><h3>Reddam 2027</h3><p>Starts as a copy of Reddam 2026. Anything you fill in here replaces the 2026 estimate for your year, including subjects you don’t take. Blank fields keep the 2026 figure, shown faded.</p><div id="r27rows"></div></div>
+ <div class="set"><label for="done">School assessment already marked: <b id="dout"></b><input type="range" id="done" min="0" max="100" step="5"></label>
+ <p class="mut">More marked assessment means your current rank is a better guide to your final one, so the curve tightens.</p></div>
+</section>
+
+<section class="band"><h2 id="nh">What the target takes</h2><p id="np"></p><div id="need"></div></section>
+<section class="band pl"><h2 id="lh">Where five places are worth the most</h2><p>Change in your middle ATAR if you climb five places in one subject and nothing else moves.</p><div id="lev"></div></section>
+
+<style>
+.st{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:6px 32px;padding:18px 0;border-top:1px solid var(--ln);align-items:center}.st h3{margin:0 0 4px;font-size:18px}.st p{margin:0}.m{overflow-x:auto;overflow-y:hidden;padding:6px 0;font-size:17px}.m .katex-display{margin:0;padding:0}.m .katex-display>.katex{padding-left:0!important}@media(max-width:800px){.m{font-size:15px}}
+@media(max-width:800px){.st{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band"><h2>The working, for Mr Dawson</h2>
+ <label for="wsel" style="max-width:420px;margin-bottom:16px;margin-left:0">Show the working for<select id="wsel"></select></label>
+ <div id="work"></div></section>
+
+<style>.cols{columns:2 420px;column-gap:48px}.cols .bar{break-inside:avoid}</style>
+<section class="band pl"><h2 id="sh"></h2>
+ <p id="sp"></p>
+ <div class="cols" id="sch"></div></section>
+
+<section class="band"><h2>What this can and can't tell you</h2>
+ <p><b>Real data.</b> 2026 HSC and scaled mark percentiles, Band 6 rates and the aggregate to ATAR table are from UAC's preliminary 2026 scaling report. Band 6 counts were tallied from the 2026 honour roll.</p>
+ <p><b>Estimated.</b> Schools don't publish how many students sat each subject, so those numbers are solved from each school's total exam entries and Band 6 counts. English Standard is capped at a quarter of the year and the rest is Advanced. Subjects where a school had no Band 6 get a cautious default. Reddam 2027 replaces the estimates with real numbers wherever you enter them.</p>
+ <p><b>Assumed.</b> Spread inside a Reddam cohort is 0.95 of the state's. School rank and exam performance correlate at 0.85. Early ranks correlate with final ranks at 0.75, rising to 1 as assessments finish. Good or bad form is partly shared across subjects (0.3). Your cohort is about as strong as 2026.</p>
+ <p><b>Check.</b> The spread setting was tuned on Reddam. Run over a whole simulated Reddam 2026 year, the model puts about 63% of students at 90 or above and 41% at 95 or above. The only published figures I found are 60% and 40%, for 2023, when the Band 6 rate was similar.</p>
+ <p><b>Limits.</b> UAC warns its percentile table is not an exact mark converter, and scaling is redone every year. NESA moderates the school's actual marks, so gaps between students matter as well as rank order. Treat this as a guide, not a prediction from UAC, NESA or the school.</p>
+ <p class="mut">v1.2.0, 18 December 2026. Sources: <a href="https://uac.edu.au/assets/documents/scaling-reports/preliminary-report-on-the-scaling-of-the-hsc.pdf" style="color:inherit">UAC 2026 scaling report</a>, <a href="https://www.hscninja.com/honour/roll/school/list/year/2026" style="color:inherit">2026 honour roll</a>, <a href="https://noteflow.study/blog/hsc-results-day-2026" style="color:inherit">2026 school rankings</a>, <a href="https://www.schools-360.com.au/schools/reddam-house-woollahra-nsw" style="color:inherit">2023 ATAR shares</a>.</p>
+</section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script>
+{
+const COURSES={"Aboriginal Studies":[2,696,12.0,0,[50.0,49.5,45.5,41.5,35.0,29.5],[42.6,42.4,34.5,22.9,10.4,4.1]],
+"Agriculture":[2,1477,10.0,0,[49.5,47.5,45.0,41.0,36.0,30.5],[45.4,41.0,34.7,27.3,18.5,8.9]],
+"Ancient History":[2,7598,10.0,0,[49.5,48.0,44.5,41.5,37.5,32.5],[49.1,45.2,38.0,31.4,22.2,13.4]],
+"Biology":[2,20345,9.0,0,[49.5,47.5,44.5,41.5,37.5,33.0],[50.0,45.7,40.2,34.9,26.8,18.2]],
+"Business Studies":[2,20684,11.0,0,[49.5,47.5,45.0,42.0,37.0,32.0],[50.0,45.5,39.3,33.1,23.7,14.8]],
+"Chemistry":[2,10106,11.0,0,[50.0,48.0,45.0,42.5,38.0,33.0],[50.0,47.3,43.6,39.7,33.2,25.3]],
+"Community & Family Studies":[2,10580,7.0,0,[50.0,47.5,44.0,41.0,37.5,33.5],[44.2,40.7,33.8,26.8,17.8,10.0]],
+"Dance":[2,758,24.0,0,[50.0,49.0,47.0,44.5,42.0,39.0],[48.8,46.5,41.2,34.8,24.5,15.3]],
+"Design & Technology":[2,4001,11.0,0,[49.0,47.5,45.0,42.5,39.5,36.5],[48.2,45.0,37.5,31.0,22.9,15.2]],
+"Drama":[2,2942,23.0,0,[50.0,49.0,47.0,44.5,41.0,38.0],[50.0,47.1,40.8,34.0,24.7,16.0]],
+"Earth & Environmental Science":[2,2336,9.0,0,[49.0,47.5,44.5,42.0,38.5,34.5],[48.7,44.9,38.1,31.2,21.8,13.4]],
+"Economics":[2,5779,14.0,0,[49.5,48.0,45.5,43.5,40.0,35.0],[50.0,46.8,42.7,38.9,33.3,25.4]],
+"Engineering Studies":[2,2490,9.0,0,[49.0,48.0,44.5,40.5,36.5,33.0],[49.0,46.1,39.4,33.7,26.0,18.6]],
+"English Standard":[2,32690,0.5,0,[47.5,44.0,40.5,38.5,36.5,33.0],[46.5,39.6,31.6,26.0,19.8,14.3]],
+"English Advanced":[2,26162,15.0,0,[49.5,47.5,45.5,44.0,41.5,39.5],[50.0,46.5,42.5,39.2,34.2,27.9]],
+"English EALD":[2,1555,5.0,0,[50.0,48.5,43.0,40.0,35.5,32.0],[48.3,46.3,37.6,29.8,19.3,11.3]],
+"English Extension 1":[1,3843,40.0,0,[50.0,49.0,47.0,46.0,43.0,40.0],[50.0,47.1,43.2,40.1,36.3,31.7]],
+"English Extension 2":[1,1560,33.0,0,[50.0,49.0,48.0,46.0,42.0,37.0],[50.0,47.1,43.5,40.1,36.1,31.6]],
+"Enterprise Computing":[2,1570,6.0,0,[48.5,46.5,43.5,40.5,37.0,33.0],[50.0,46.4,38.6,32.0,23.7,15.1]],
+"Food Technology":[2,4457,11.0,0,[50.0,48.5,45.0,41.5,36.5,31.5],[45.3,42.4,35.4,27.2,16.5,8.4]],
+"Geography":[2,3976,16.0,0,[49.5,48.5,46.0,43.0,39.0,34.0],[50.0,46.2,40.0,33.6,25.1,15.5]],
+"Health & Movement Science":[2,15924,8.0,0,[49.5,47.0,44.5,42.0,38.5,35.0],[48.8,43.8,37.3,31.3,22.9,14.5]],
+"Industrial Technology":[2,5961,7.0,0,[49.5,47.5,43.5,39.5,35.5,31.5],[42.3,40.0,32.9,25.6,16.7,9.5]],
+"Investigating Science":[2,3706,8.0,0,[48.5,46.5,44.5,42.0,38.0,34.0],[47.8,42.9,36.1,29.4,20.8,12.0]],
+"Legal Studies":[2,10724,18.0,0,[49.5,48.0,46.0,43.5,39.0,33.5],[50.0,45.8,40.3,34.5,25.7,16.5]],
+"Mathematics Standard 2":[2,31227,9.0,0,[49.5,47.5,44.5,41.0,36.0,31.5],[47.4,42.6,37.1,31.9,23.8,15.4]],
+"Mathematics Advanced":[2,16019,24.0,0,[50.0,49.0,47.0,44.5,40.0,36.0],[50.0,47.4,42.8,39.0,33.2,26.5]],
+"Mathematics Extension 1":[1,9150,34.0,0,[50.0,49.5,48.0,46.0,41.0,34.5],[50.0,49.5,47.7,45.5,41.7,36.2]],
+"Mathematics Extension 2":[1,3750,40.0,0,[50.0,49.5,47.5,46.0,43.0,38.0],[50.0,49.6,48.5,47.3,45.3,42.4]],
+"Modern History":[2,10884,11.0,0,[49.5,47.5,45.0,42.0,38.0,34.0],[50.0,45.5,39.3,33.6,25.6,16.7]],
+"History Extension":[1,1787,26.0,0,[50.0,48.0,46.0,45.0,41.0,38.0],[50.0,46.2,41.9,38.4,33.4,28.0]],
+"Music 1":[2,4592,22.0,0,[49.5,49.0,46.5,44.5,42.0,38.5],[46.7,44.3,36.4,29.0,20.1,11.9]],
+"Music 2":[2,679,39.0,0,[50.0,49.0,47.5,46.0,44.0,41.5],[50.0,48.2,44.8,40.9,35.2,28.5]],
+"Music Extension":[1,385,75.0,0,[50.0,50.0,50.0,49.0,47.0,45.0],[50.0,50.0,48.9,43.8,37.0,29.2]],
+"Physics":[2,8727,13.0,0,[49.0,47.5,45.0,42.5,38.5,32.5],[50.0,46.9,42.7,38.9,32.7,24.1]],
+"Science Extension":[1,880,7.0,0,[49.0,47.0,44.0,41.0,38.0,35.0],[48.5,46.1,40.3,36.6,31.8,26.5]],
+"Society & Culture":[2,5004,13.0,0,[49.5,48.0,45.5,43.0,40.0,36.5],[48.0,44.8,37.8,30.9,22.4,14.5]],
+"Software Engineering":[2,1411,10.0,0,[48.5,47.5,44.5,41.5,37.5,33.5],[50.0,47.7,41.5,34.9,26.6,18.2]],
+"Studies of Religion I":[1,7796,16.0,0,[49.0,48.0,46.0,43.0,40.0,36.0],[49.3,46.3,40.0,35.0,28.4,21.4]],
+"Studies of Religion II":[2,6721,11.0,0,[49.5,47.5,45.0,43.0,39.5,36.0],[50.0,44.8,39.6,35.0,28.2,20.3]],
+"Textiles & Design":[2,1422,12.0,0,[49.0,48.0,45.0,43.0,39.5,35.5],[49.0,45.4,37.4,31.8,23.9,15.2]],
+"Visual Arts":[2,8837,16.0,0,[50.0,48.0,45.5,44.0,41.5,38.5],[48.4,44.6,37.2,30.1,20.4,12.0]],
+"Arabic Continuers":[2,220,22.0,0,[49.5,48.5,46.5,44.0,41.0,38.5],[47.8,44.7,37.4,28.3,19.0,11.9]],
+"Arabic Extension":[1,55,42.0,0,[49.0,49.0,47.0,45.0,44.0,40.0],[47.1,47.1,38.9,31.3,27.1,19.4]],
+"Chinese Beginners":[2,63,40.0,0,[49.5,49.5,48.5,46.5,40.5,35.0],[49.1,49.1,42.3,33.1,20.6,12.9]],
+"Chinese Continuers":[2,335,52.0,0,[49.5,49.5,47.5,47.0,45.0,41.5],[50.0,48.6,42.1,39.5,34.9,28.0]],
+"Chinese Extension":[1,78,50.0,0,[49.0,49.0,47.0,46.0,44.0,41.0],[50.0,50.0,43.8,39.3,36.6,33.7]],
+"Chinese & Literature":[2,375,19.0,0,[48.0,47.5,45.5,44.5,42.5,40.5],[49.1,46.6,38.3,31.1,22.5,15.0]],
+"Chinese in Context":[2,94,66.0,0,[48.5,48.5,47.5,46.5,45.5,43.0],[49.3,49.3,41.1,36.2,30.5,22.7]],
+"French Beginners":[2,298,22.0,0,[49.5,48.5,46.5,44.0,39.5,35.0],[49.2,46.5,39.1,33.0,24.3,16.5]],
+"French Continuers":[2,507,27.0,0,[49.5,48.5,46.5,45.0,42.0,38.5],[50.0,47.5,43.4,39.9,35.2,29.8]],
+"French Extension":[1,125,24.0,0,[49.0,48.0,46.0,44.0,41.0,38.0],[50.0,48.9,45.3,42.4,39.3,35.1]],
+"German Beginners":[2,97,31.0,0,[50.0,50.0,48.0,45.5,41.0,34.5],[48.1,48.1,40.8,33.8,27.6,19.9]],
+"German Continuers":[2,159,31.0,0,[49.5,49.0,47.5,46.0,41.0,38.5],[50.0,49.2,45.0,41.6,33.9,29.0]],
+"Italian Beginners":[2,343,28.0,0,[49.5,49.0,47.5,45.5,40.0,33.0],[49.3,45.8,40.7,35.0,27.0,17.9]],
+"Italian Continuers":[2,184,28.0,0,[49.5,49.5,47.0,45.0,42.5,38.5],[50.0,50.0,43.8,39.9,32.8,24.0]],
+"Italian Extension":[1,41,46.0,0,[49.0,49.0,47.0,46.0,44.0,41.0],[50.0,50.0,44.1,42.9,38.6,34.8]],
+"Japanese Beginners":[2,414,11.0,0,[50.0,49.5,45.0,42.0,37.0,32.0],[49.7,47.6,39.1,33.1,23.6,14.6]],
+"Japanese Continuers":[2,716,25.0,0,[49.0,48.5,47.0,44.5,40.5,35.5],[50.0,48.5,43.0,39.0,32.1,24.3]],
+"Japanese Extension":[1,133,44.0,0,[49.0,49.0,47.0,46.0,44.0,40.0],[50.0,48.9,44.5,41.7,38.1,34.2]],
+"Korean Beginners":[2,114,36.0,0,[50.0,49.5,48.0,46.0,42.5,37.5],[49.1,47.7,38.9,32.0,24.2,15.8]],
+"Korean Continuers":[2,80,70.0,0,[49.5,49.5,48.0,47.0,46.0,44.0],[48.1,48.1,40.1,34.3,28.7,22.8]],
+"Latin Continuers":[2,128,54.0,0,[49.0,49.0,48.0,47.0,45.0,42.5],[50.0,50.0,47.2,45.6,41.2,36.9]],
+"Latin Extension":[1,83,90.0,0,[50.0,50.0,49.0,49.0,48.0,47.0],[50.0,50.0,48.4,46.7,42.9,39.3]],
+"Modern Greek Beginners":[2,90,59.0,0,[50.0,50.0,48.5,48.0,46.0,41.5],[49.8,49.8,40.5,36.1,28.0,16.0]],
+"Modern Greek Continuers":[2,69,49.0,0,[49.5,49.5,48.5,47.0,44.5,41.0],[50.0,50.0,43.6,37.5,29.0,21.4]],
+"Spanish Beginners":[2,327,28.0,0,[49.0,49.0,47.5,45.5,41.5,35.5],[50.0,49.5,42.3,35.4,25.3,15.2]],
+"Spanish Continuers":[2,195,20.0,0,[48.0,48.0,46.0,44.0,41.5,37.0],[50.0,49.8,41.1,34.4,25.7,17.3]],
+"Spanish Extension":[1,52,67.0,0,[49.0,49.0,48.0,47.0,45.0,44.0],[46.3,46.3,39.0,35.7,30.3,28.6]],
+"Tamil Continuers":[2,74,62.0,0,[49.5,49.5,48.0,47.0,46.0,43.5],[50.0,50.0,48.4,45.0,37.7,24.1]],
+"Turkish Continuers":[2,53,55.0,0,[49.0,49.0,47.5,46.5,45.0,40.0],[49.6,49.6,38.2,27.6,21.6,10.7]],
+"Vietnamese Continuers":[2,177,8.0,0,[47.0,47.0,44.5,42.0,39.5,37.5],[43.6,43.3,34.0,23.9,15.5,9.8]]};
+const SCHOOLS={"James Ruse":[987,163,749,{"Chemistry":94,"English Extension 1":34,"Mathematics Extension 1":143,"Mathematics Extension 2":105,"Physics":76,"English Advanced":100,"Tamil Continuers":2,"Biology":29,"Mathematics Advanced":39,"Economics":11,"Legal Studies":5,"Music Extension":11,"Health & Movement Science":13,"Science Extension":3,"Japanese Continuers":4,"Software Engineering":13,"Modern History":5,"Music 2":15,"Agriculture":23,"Latin Continuers":6,"English Extension 2":6,"Visual Arts":4,"Latin Extension":5,"German Beginners":1,"Chinese Continuers":2}],"North Sydney Boys":[900,155,610,{"Mathematics Extension 1":125,"Mathematics Extension 2":87,"English Advanced":102,"Chemistry":60,"Physics":59,"English Extension 2":11,"Biology":19,"English Extension 1":33,"Mathematics Advanced":33,"Business Studies":4,"Software Engineering":4,"Enterprise Computing":15,"Engineering Studies":5,"Visual Arts":4,"Japanese Continuers":4,"German Continuers":6,"Economics":9,"Music 2":3,"Music Extension":4,"Legal Studies":2,"Modern History":3,"Korean Continuers":1,"Latin Continuers":3,"Latin Extension":3,"Chinese Continuers":1,"French Continuers":2,"Japanese Extension":2,"History Extension":2}],"North Sydney Girls":[888,159,567,{"Food Technology":6,"Textiles & Design":5,"Biology":21,"Chemistry":29,"English Advanced":116,"Mathematics Extension 1":85,"Mathematics Extension 2":53,"Economics":18,"Mathematics Advanced":43,"Society & Culture":15,"Legal Studies":22,"Chinese Continuers":5,"English Extension 1":27,"Visual Arts":8,"Chinese Extension":3,"Japanese Beginners":1,"Modern History":21,"Italian Beginners":11,"Physics":21,"Geography":8,"Ancient History":5,"Chinese & Literature":1,"Health & Movement Science":2,"History Extension":16,"Dance":1,"English Extension 2":3,"Latin Continuers":2,"Latin Extension":2,"French Continuers":2,"Korean Continuers":1,"Music 2":3,"Music Extension":2,"Japanese Continuers":5,"Japanese Extension":2,"Software Engineering":1}],"Baulkham Hills":[1201,205,764,{"Japanese Continuers":11,"Japanese Extension":6,"Ancient History":8,"Mathematics Extension 1":126,"Mathematics Extension 2":86,"English Advanced":118,"English Extension 1":24,"Mathematics Advanced":62,"History Extension":10,"Legal Studies":28,"Chemistry":70,"Physics":66,"Software Engineering":6,"Tamil Continuers":4,"Economics":24,"Business Studies":8,"Biology":34,"Chinese Continuers":1,"Modern History":9,"Visual Arts":4,"Health & Movement Science":9,"Music 2":7,"Music Extension":3,"Korean Beginners":6,"Latin Continuers":4,"Chinese in Context":1,"English Extension 2":6,"French Continuers":2,"Enterprise Computing":4,"Engineering Studies":2,"Drama":8,"Science Extension":1,"Studies of Religion I":1,"Latin Extension":3}],"Normanhurst Boys":[782,129,469,{"Biology":18,"Mathematics Advanced":54,"Mathematics Extension 1":83,"English Advanced":75,"Legal Studies":14,"Mathematics Extension 2":37,"Physics":30,"Chemistry":38,"Economics":12,"Business Studies":6,"English Extension 1":37,"Ancient History":7,"History Extension":2,"English Extension 2":7,"Enterprise Computing":12,"Music Extension":5,"Engineering Studies":4,"Software Engineering":7,"Visual Arts":2,"Modern History":6,"Japanese Continuers":3,"Music 2":5,"Music 1":2,"Chinese in Context":1,"French Continuers":1}],"Sydney Grammar":[1267,204,727,{"English Extension 1":21,"Geography":47,"Economics":44,"English Advanced":88,"Mathematics Extension 1":80,"Physics":36,"Ancient History":17,"History Extension":22,"Mathematics Standard 2":8,"Modern History":40,"Design & Technology":1,"Chemistry":37,"Mathematics Extension 2":46,"Mathematics Advanced":65,"Drama":5,"Music 1":3,"Visual Arts":18,"German Continuers":8,"Latin Continuers":20,"Latin Extension":18,"Chinese Continuers":5,"Chinese Extension":3,"Music 2":10,"Music Extension":12,"French Continuers":18,"Biology":21,"French Extension":7,"Italian Continuers":7,"Japanese Beginners":3,"Italian Extension":3,"Studies of Religion I":1}],"Reddam House":[809,148,449,{"Economics":25,"History Extension":7,"Mathematics Advanced":80,"Modern History":19,"Visual Arts":23,"English Advanced":30,"Mathematics Extension 1":26,"Mathematics Extension 2":12,"Physics":20,"Biology":23,"Health & Movement Science":8,"Legal Studies":23,"Business Studies":37,"Mathematics Standard 2":31,"Music 1":11,"Chemistry":16,"Drama":17,"Dance":3,"Ancient History":9,"Geography":9,"Music 2":4,"Music Extension":4,"English Standard":3,"French Continuers":5,"English Extension 1":2,"Software Engineering":1,"Chinese & Literature":1}],"Hornsby Girls":[707,119,390,{"Mathematics Extension 1":45,"Ancient History":11,"Biology":18,"Chemistry":21,"Economics":15,"English Advanced":65,"Mathematics Extension 2":21,"Software Engineering":1,"Business Studies":5,"Mathematics Advanced":36,"Korean Continuers":4,"Music 2":3,"Music Extension":3,"Physics":8,"English Extension 1":36,"English Extension 2":14,"Mathematics Standard 2":6,"Geography":16,"Chinese in Context":1,"Japanese Continuers":3,"Legal Studies":16,"Modern History":13,"German Beginners":1,"Health & Movement Science":6,"Drama":2,"French Continuers":1,"Food Technology":5,"Society & Culture":4,"Japanese Extension":1,"Spanish Beginners":3,"Music 1":1,"Chinese Continuers":1,"History Extension":2,"Visual Arts":2}],"Sydney Boys":[1198,211,643,{"Chemistry":45,"English Advanced":77,"Mathematics Extension 1":124,"Mathematics Extension 2":84,"Physics":46,"Legal Studies":19,"Software Engineering":1,"English Extension 2":3,"Economics":25,"English Extension 1":12,"Mathematics Advanced":108,"Business Studies":21,"Geography":9,"Music 2":4,"Latin Continuers":3,"Latin Extension":1,"Modern History":6,"Studies of Religion I":4,"Engineering Studies":5,"Biology":17,"Studies of Religion II":3,"Ancient History":4,"Chinese Continuers":7,"German Continuers":2,"Music Extension":2,"Japanese Continuers":1,"Japanese Extension":1,"Drama":1,"History Extension":1,"French Continuers":1,"Italian Continuers":1,"Visual Arts":3,"Chinese Extension":1}],"Sydney Girls":[932,161,443,{"Legal Studies":27,"Mathematics Advanced":67,"Modern History":13,"English Advanced":70,"Mathematics Extension 1":62,"Mathematics Extension 2":37,"English Extension 1":37,"Biology":17,"Chinese Continuers":7,"Economics":6,"French Continuers":7,"Latin Continuers":6,"Latin Extension":7,"Geography":8,"Ancient History":11,"Chemistry":14,"Physics":4,"Drama":1,"English Extension 2":5,"Music 1":3,"History Extension":6,"Music 2":4,"Music Extension":4,"Textiles & Design":4,"Japanese Continuers":4,"Japanese Extension":2,"Engineering Studies":1,"Visual Arts":6,"Tamil Continuers":1,"Chinese Extension":1,"French Extension":1}]};
+const AGG=[[0,0],[159.9,50],[184.5,55],[209.1,60],[233.7,65],[259.6,70],[285.8,75],[312.6,80],[340.7,85],[370.3,90],[403.7,95],[432.8,98],[447.4,99],[459.1,99.5],[478.5,99.95],[500,99.95]];
+const K={sigma:.95,exam:.85,shared:.3,cohort:.08,course:.1};
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+// normal CDF (Abramowitz-Stegun 7.1.26) and inverse (Acklam)
+function Phi(x){const t=1/(1+.3275911*Math.abs(x)/Math.SQRT2),y=1-((((1.061405429*t-1.453152027)*t+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x/2);return x>=0?(1+y)/2:(1-y)/2}
+function inv(p){p=clamp(p,1e-9,1-1e-9);const a=[-39.69683028665376,220.9460984245205,-275.9285104469687,138.357751867269,-30.66479806614716,2.506628277459239],b=[-54.47609879822406,161.5858368580409,-155.6989798598866,66.80131188771972,-13.28068155288572],c=[-.007784894002430293,-.3223964580411365,-2.400758277161838,-2.549732539343734,4.374664141464968,2.938163982698783],d=[.007784695709041462,.3224671290700398,2.445134137142996,3.754408661907416];let q,r;
+if(p<.02425){q=Math.sqrt(-2*Math.log(p));return(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
+if(p>.97575)return-inv(1-p);q=p-.5;r=q*q;return(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)}
+function interp(pts,x){const n=pts.length;if(x>=pts[n-1][0])return pts[n-1][1];let i=1;while(i<n-1&&x>pts[i][0])i++;const[a,b]=pts[i-1],[c,d]=pts[i];return b+(x-a)*(d-b)/(c-a)}
+// knots: normal score -> mark, from UAC percentiles
+const ZP=[inv(.25),0,inv(.75),inv(.9),inv(.99)];
+function knots(c,w){const v=COURSES[c][w],p=ZP.map((z,i)=>[z,v[5-i]]);p.push([inv(1-.5/COURSES[c][1]),Math.max(v[0],v[1])]);return p}
+const KN={};for(const c in COURSES)KN[c]={h:knots(c,4),s:knots(c,5)};
+const hscOf=(c,z)=>clamp(interp(KN[c].h,z),0,50),scaledOf=(c,z)=>clamp(interp(KN[c].s,z),0,50);
+const atarOf=a=>interp(AGG,a),aggOf=t=>interp(AGG.slice(1,15).map(([a,b])=>[b,a]),t);
+const cut=c=>inv(1-COURSES[c][2]/100);
+// one school strength mu that makes the estimated entries add up to the school's total
+function estimate(name){const[entries,students,,k]=SCHOOLS[name],ENG=['English Advanced','English Standard','English EALD'],cs=Object.keys(k).filter(c=>!ENG.includes(c)),left=entries-students;let lo=-1,hi=4;const n=(c,m)=>k[c]/(1-Phi((cut(c)-m)/K.sigma));for(let i=0;i<60;i++){const m=(lo+hi)/2;cs.reduce((t,c)=>t+n(c,m),0)>left?lo=m:hi=m}
+ const e={name,mu:lo,k,n:{}};for(const c of cs)e.n[c]=Math.max(k[c],Math.round(n(c,lo)));let side=0;for(const c of ENG.slice(1))if(k[c]){e.n[c]=Math.min(Math.round(n(c,lo)),Math.round(students*.25));side+=e.n[c]}e.n['English Advanced']=students-side;return e}
+let SCH=estimate('Reddam House');
+// optional overrides: {n:{course:candidates}, avg:{course:average mark}}
+function setSchool(name,ov){SCH=estimate(name);if(ov){for(const c in ov.n||{})if(+ov.n[c]>0)SCH.n[c]=+ov.n[c];SCH.avg={...(ov.avg||{})}}else SCH.avg={}}
+// school's mean normal score in a course
+function strength(s){const c=s.c,avg=+(SCH.avg||{})[c];if(avg>0){const m=avg>50?avg/2:avg;let lo=-3,hi=4;for(let i=0;i<40;i++){const x=(lo+hi)/2;let t=0;for(let q=-2.75;q<=2.76;q+=.25)t+=.25*Math.exp(-q*q/2)/2.5066*hscOf(c,x+K.sigma*q);t<m?lo=x:hi=x}return lo}
+const k=SCH.k[c],n=SCH.n[c];if(!k||!n)return Math.min(SCH.mu,.5);return cut(c)+K.sigma*inv(clamp(k/n,.5/n,1-.5/n))}
+const qOf=(r,n)=>inv((n-r+.625)/(n+.25)),rankOf=(q,n)=>n+.625-(n+.25)*Phi(q);
+function unitsOf(list){const x2=list.some(s=>s.c=='Mathematics Extension 2');return list.map(s=>s.c=='Mathematics Extension 1'&&x2?2:s.c=='Mathematics Advanced'&&x2?0:COURSES[s.c][0])}
+function aggregate(list,u,m){let e=[],o=[];list.forEach((s,i)=>{for(let j=0;j<u[i];j++)(s.c.startsWith('English')?e:o).push(m[i])});e.sort((a,b)=>b-a);o=o.concat(e.slice(2)).sort((a,b)=>b-a);let t=0;for(let i=0;i<2;i++)t+=e[i]||0;for(let i=0;i<8;i++)t+=o[i]||0;return t}
+const DRAWS=3000,MAXS=9,NORM=(()=>{let s=20261218;const r=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296},W=2+MAXS*3,a=new Float32Array(DRAWS*W);for(let i=0;i<a.length;i++)a[i]=inv(r()||1e-9);return{a,W}})();
+// done = share of assessment weight already marked, 0..1 ; shift = added to every rank score
+function simulate(list,done,qs){const u=unitsOf(list),mu=list.map(strength),rel=.75+.25*done,rr=Math.sqrt(1-rel*rel),ee=Math.sqrt(1-K.exam**2),sh=Math.sqrt(K.shared),ow=Math.sqrt(1-K.shared),out=new Float64Array(DRAWS),m=[];qs=qs||list.map(s=>qOf(s.r,s.n));
+for(let d=0;d<DRAWS;d++){const b=d*NORM.W,A=NORM.a,F=A[b],C=A[b+1]*K.cohort;for(let i=0;i<list.length;i++){const p=b+2+i*3,qa=rel*qs[i]+rr*(sh*F+ow*A[p]),qe=K.exam*qa+ee*(sh*F+ow*A[p+1]),z=mu[i]+C+A[p+2]*K.course+K.sigma*(qa+qe)/2;m[i]=scaledOf(list[i].c,z)}out[d]=atarOf(aggregate(list,u,m))}return out.sort()}
+const quant=(a,p)=>a[clamp(Math.floor(p*a.length),0,a.length-1)];
+const above=(a,t)=>{let i=0;while(i<a.length&&a[i]<t-1e-9)i++;return 1-i/a.length};
+// expected score in a course given rank (used for per-subject marks)
+function subject(s,done,q){q=q??qOf(s.r,s.n);const rel=.75+.25*done,mu=strength(s),z=mu+K.sigma*q*rel*(1+K.exam)/2;return{mu,q,z,hsc:hscOf(s.c,z),scaled:scaledOf(s.c,z),pct:Phi(z)}}
+// smallest common lift in every rank score that makes the median ATAR hit the target
+function solve(list,done,target){const q=list.map(s=>qOf(s.r,s.n)),top=list.map(s=>qOf(1,s.n)),at=d=>q.map((x,i)=>Math.min(x+d,top[i])),med=d=>quant(simulate(list,done,at(d)),.5);if(med(5)<target-.005)return{ok:false,q:top,best:med(5)};let lo=-4,hi=5;for(let i=0;i<14;i++){const m=(lo+hi)/2;med(m)<target?lo=m:hi=m}return{ok:true,d:hi,q:at(hi)}}
+
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),f2=x=>x.toFixed(2),f3=x=>x.toFixed(3);
+const pc=p=>p>.995?'>99%':p<.005?'<1%':Math.round(p*100)+'%',KEY='atar-re-v2';
+const at=a=>a<50?'under 50':f2(Math.floor(a*20+1e-6)/20);
+// slider position 0..1000 -> ATAR, with more room at the top end
+const SL=[[0,30],[150,70],[400,90],[750,98],[1000,99.95]],toA=v=>Math.round(interp(SL,v)*20)/20,toV=a=>Math.round(interp(SL.map(([x,y])=>[y,x]),a));
+const R27C=['English Advanced','English Standard','Mathematics Advanced','Mathematics Standard 2','Economics','Business Studies','Geography','Chemistry','Physics'],NX='Reddam House 2027',LIST=[...Object.keys(SCHOOLS).map(n=>[n,n]),[NX,'Reddam House']];
+const base=s=>s.school==NX?'Reddam House':s.school;
+const nOf=c=>Math.max(SCH.n[c]||20,1);
+const mk=c=>({c,n:nOf(c),r:Math.ceil(nOf(c)/2)});
+const fresh=()=>({school:'Reddam House',target:90,done:25,sample:true,r27:{n:{},avg:{}},subs:['English Advanced','Mathematics Advanced','Economics','Business Studies','Geography'].map(c=>({c,n:0,r:0}))});
+let S=fresh();
+const good=d=>d&&Array.isArray(d.subs)&&d.subs.length&&d.subs.every(s=>COURSES[s.c])&&(SCHOOLS[d.school]||d.school==NX);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const P=()=>S;
+function useSchool(){const old={...SCH.n};setSchool(base(S),S.school==NX?S.r27:null);for(const s of S.subs){if(!s.n||S.sample||s.n==old[s.c]||(!old[s.c]&&s.n==20)){const n=nOf(s.c);s.r=s.n?clamp(Math.round(s.r*n/s.n),1,n):Math.ceil(n/2);s.n=n}}}
+const clean=s=>{const n=clamp(Math.round(+s.n)||1,1,400);return{...s,n,r:clamp(Math.round(+s.r)||1,1,n)}};
+const mark=(c,h)=>COURSES[c][0]==1?Math.round(h)+'/50':Math.round(h*2)+'/100';
+const opts=sel=>Object.keys(COURSES).sort().map(c=>`<option${c==sel?' selected':''}>${esc(c)}</option>`).join('');
+function rows(){const p=P();
+ $('schchip').textContent=p.school.replace(' House','');$('schchip').className='chip'+(p.school==NX?' nx':'');
+ $('sch-btns').innerHTML=LIST.map(([k,b],i)=>{const d=SCHOOLS[b],nx=k==NX;return`<button data-sch="${esc(k)}" class="${nx?'nx':''}" aria-pressed="${p.school==k}">${nx?'Reddam 2027':esc(k)+' 2026'}<small>${nx?'Your year: add real numbers':`#${i+1} in NSW · ${d[2]} Band 6s · ${d[1]} students`}</small></button>`}).join('');
+ $('r27').hidden=p.school!=NX;
+ if(p.school==NX){const cs=[...new Set([...p.subs.map(s=>s.c),...R27C])];$('r27rows').innerHTML=cs.map((c,i)=>{const e=setSchoolEstimate(c);return`<div class="r27"><b>${esc(c)}</b><label for="y${i}" >2027 candidates<input id="y${i}" data-c="${esc(c)}" data-f="n" type="number" inputmode="numeric" min="1" placeholder="${e}" value="${esc(p.r27.n[c]||'')}"></label><label for="v${i}" >School average<input id="v${i}" data-c="${esc(c)}" data-f="avg" type="number" inputmode="decimal" min="1" max="100" placeholder="/${COURSES[c][0]==1?50:100}" value="${esc(p.r27.avg[c]||'')}"></label></div>`}).join('')}
+ $('target').value=toV(p.target);$('tnum').value=f2(p.target);$('done').value=p.done;
+ $('rows').innerHTML=p.subs.map((s,i)=>`<div class="row" data-i="${i}"><label for="c${i}">Subject<select id="c${i}" data-k="c">${opts(s.c)}</select></label>
+ <label for="r${i}">Your rank<input id="r${i}" data-k="r" type="number" inputmode="numeric" min="1" value="${esc(s.r)}"></label>
+ <label for="n${i}">Out of<input id="n${i}" data-k="n" type="number" inputmode="numeric" min="1" value="${esc(s.n)}"></label>
+ <div class="est" id="e${i}"></div><button class="x" data-del="${i}" aria-label="Remove ${esc(s.c)}">×</button></div>`).join('');
+ const sc=SCHOOLS[base(p)],K5=Object.entries(sc[3]).filter(x=>x[1]>4).sort((a,b)=>b[1]-a[1]),mx=K5[0][1],nm=base(p);
+ $('sh').textContent=`${K5[0][0].replace('Mathematics','Maths')} made ${K5[0][1]} Band 6s at ${nm} in 2026. ${K5[1][0].replace('Mathematics','Maths')} made ${K5[1][1]}.`;
+ $('sp').textContent=`Top-band results (Band 6, or E4 in extensions) by subject: ${sc[2]} from ${sc[0]} entries. Subjects with five or more are shown.`;
+ $('sch').innerHTML=K5.map(([c,v])=>`<div class="bar"><span>${esc(c)}</span><i class="${p.subs.some(s=>s.c==c)?'h':''}" style="width:${100*v/mx}%"></i><b>${v}</b></div>`).join('')}
+function setSchoolEstimate(c){const e=estimate('Reddam House');return e.n[c]||'none'}
+function warn(l){const u=unitsOf(l),t=u.reduce((a,b)=>a+b,0),has=c=>l.some(s=>s.c==c),w=[];
+ if(new Set(l.map(s=>s.c)).size<l.length)w.push('A subject is listed twice.');
+ if(!['English Advanced','English Standard','English EALD'].some(has))w.push('Add an English course: two units of English always count.');
+ if(has('Mathematics Standard 2')&&(has('Mathematics Advanced')||has('Mathematics Extension 1')))w.push('Standard 2 can\u2019t be combined with Advanced or Extension maths.');
+ if(has('Mathematics Extension 2')&&has('Mathematics Advanced'))w.push('With Extension 2, Extension 1 counts as two units and Advanced drops out.');
+ if(t<10)w.push(`That\u2019s ${t} units. An ATAR needs at least 10.`);return w.join(' ')}
+let cur=[];
+let LO=70,XW=[8,692];
+function curve(){const svg=$('curve'),W=svg.clientWidth||700,H=svg.clientHeight||260,t=P().target;if(!cur.length)return;
+ const lo=clamp(Math.floor(quant(cur,.005)/5)*5,0,90);LO=lo;XW=[8,W-8];const X=x=>8+(clamp(x,lo,100)-lo)/(100-lo)*(W-16),bw=Math.max(.35,(100-lo)/32),n=160,ys=[];
+ for(let i=0;i<=n;i++){const x=lo+(100-lo)*i/n;let d=0;for(let j=0;j<cur.length;j+=2){const a=(x-cur[j])/bw,b=(200-cur[j]-x)/bw;if(a*a<16)d+=Math.exp(-a*a/2);if(b*b<16)d+=Math.exp(-b*b/2)}ys.push([x,d])}
+ const m=Math.max(...ys.map(y=>y[1])),Y=d=>H-30-d/m*(H-62),path=a=>a.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join(''),area=a=>a.length>1?path(a)+`L${X(a[a.length-1][0])} ${H-30}L${X(a[0][0])} ${H-30}Z`:'';
+ const yt=interp(ys,t),hi=[[t,yt],...ys.filter(y=>y[0]>t)],step=100-lo>45?10:5;let g='';for(let x=lo;x<=100;x+=step)g+=`<text x="${X(x)}" y="${H-8}" text-anchor="${x==lo?'start':x==100?'end':'middle'}" fill="var(--mut)" font-size="14">${x}</text>`;
+ const right=X(t)>W*.6;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=`<path d="${area(ys)}" fill="var(--pl)"/><path d="${area(hi)}" fill="var(--hi)"/><path d="${path(ys)}" fill="none" stroke="var(--ink)" stroke-width="2.5"/><path d="M8 ${H-30}H${W-8}" stroke="var(--ink)"/><path d="M${X(t)} 22V${H-30}" stroke="var(--ink)" stroke-width="2"/><text x="${X(t)+(right?-8:8)}" y="17" text-anchor="${right?'end':'start'}" font-size="15" font-weight="700" fill="var(--ink)">Target ${f2(t)}</text>${g}`}
+function work(l,done){const i=clamp(+$('wsel').value||0,0,l.length-1),s=l[i],d=subject(s,done),C=COURSES[s.c],n26=SCH.n[s.c]||0,rel=.75+.25*done,p=P(),pr=above(cur,p.target),mean=cur.reduce((a,b)=>a+b,0)/cur.length,sd=Math.sqrt(cur.reduce((a,b)=>a+(b-mean)**2,0)/cur.length);
+ const u=unitsOf(l),ss=l.map(x=>subject(x,done).scaled),ag=aggregate(l,u,ss),next=[95,98,99,99.5].find(x=>x>p.target+.01),pn=next?above(cur,next):0,R=String.raw;
+ const av=+(SCH.avg||{})[s.c],str=av>0?['School strength from your average',`The school strength that makes the expected average mark in this subject equal your figure of ${esc(av)}.`,R`\mu=${f2(d.mu)}`]:SCH.k[s.c]?['How strong the school is in this subject',`${C[2]}% of the state got the top band. ${esc(base(P()))} got ${SCH.k[s.c]} from ${S.school==NX&&S.r27.n[s.c]?'':'an estimated '}${n26} candidates.`,R`\begin{aligned}\mu&=\Phi^{-1}\!\left(1-${f3(C[2]/100)}\right)+\sigma\,\Phi^{-1}\!\left(\frac{${SCH.k[s.c]}}{${n26}}\right)\\&=${f2(d.mu)}\end{aligned}`]:['How strong the school is in this subject','No 2026 top-band results here, so this uses a cautious guess.',R`\mu=${f2(d.mu)}`];
+ const st=[['Turn your rank into a z-score',`Rank ${s.r} of ${s.n} becomes a percentile in your cohort, then a normal score.`,R`\begin{aligned}q&=\Phi^{-1}\!\left(\frac{n-r+0.625}{n+0.25}\right)\\&=\Phi^{-1}\!\left(${f3((s.n-s.r+.625)/(s.n+.25))}\right)=${f2(d.q)}\end{aligned}`],str,
+ ['Place you in the state','Half your mark is moderated assessment, half is the exam. Both drift back towards the school average, because rank is not a perfect predictor.',R`\begin{aligned}z&=\mu+\sigma q\cdot\rho_{\text{rank}}\cdot\frac{1+\rho_{\text{exam}}}{2}\\&=${f2(d.mu)}+0.95(${f2(d.q)})(${f2(rel)})\cdot\frac{1.85}{2}\\&=${f2(d.z)}\end{aligned}`],
+ ['Read off the marks',`That beats ${(d.pct*100).toFixed(1)}% of the state in this subject. UAC\u2019s 2026 percentiles turn it into an HSC mark near ${mark(s.c,d.hsc)} and a scaled mark.`,R`\begin{aligned}P(Z\le ${f2(d.z)})&=${f3(d.pct)}\\\text{scaled mark}&=${d.scaled.toFixed(1)}\text{ per unit}\end{aligned}`],
+ ['Add the best 10 units','Best two units of English plus the best eight others, out of 500.',R`\begin{aligned}A&=\sum_{i=1}^{10}s_i=${ag.toFixed(1)}\\\text{ATAR}&\approx ${ag<159.9?'\\text{under }50':f2(atarOf(ag))}\end{aligned}`],
+ ['Simulate 3,000 HSC years','Ranks, exam days and cohort strength all vary. Your ATAR becomes a distribution with a long left tail, so the median is used, not the mean.',R`\begin{aligned}\bar{x}&=${f2(mean)}\\ s&=${f2(sd)}\\ \text{median}&=${f2(quant(cur,.5))}\end{aligned}`],
+ ['Count the successes','Each run is a Bernoulli trial: target hit or missed. The binomial standard error is only the simulation\u2019s own error, not the model\u2019s.',R`\begin{aligned}\hat p&=P(\text{ATAR}\ge ${f2(p.target)})=${f3(pr)}\\ \text{SE}&=\sqrt{\frac{\hat p(1-\hat p)}{3000}}=${f3(Math.sqrt(pr*(1-pr)/3000))}\end{aligned}`]];
+ if(next&&pr>0)st.push(['Conditional probability',`If you do reach ${f2(p.target)}, the chance you also reach ${f2(next)}.`,R`P(\ge ${next}\mid\,\ge ${f2(p.target)})=\frac{${f3(pn)}}{${f3(pr)}}=${f2(pn/pr)}`]);
+ $('work').innerHTML=st.map((x,j)=>`<div class="st"><div><h3>${x[0]}</h3><p>${x[1]}</p></div><div class="m" id="m${j}"></div></div>`).join('');
+ st.forEach((x,j)=>{const e=$('m'+j);try{katex.render(x[2],e,{displayMode:true,fleqn:true,throwOnError:false})}catch(_){e.textContent=x[2]}})}
+function quick(){const p=P(),t=+p.target;if(document.activeElement!=$('tnum'))$('tnum').value=f2(t);$('target').value=toV(t);
+ $('presets').innerHTML=[80,85,90,95,98,99].map(x=>`<button data-t="${x}" aria-pressed="${x==t}">${x}</button>`).join('');if(!cur.length)return;
+ const pr=above(cur,t);$('prob').textContent=pc(pr);$('problab').textContent=`Chance of ${f2(t)} or higher`;curve()}
+function draw(){const p=P(),l=p.subs.map(clean),done=p.done/100,t=+p.target;$('dout').textContent=p.done+'%';$('warn').textContent=warn(l);$('sample').hidden=!p.sample;
+ if(!l.length){cur=[];return}
+ cur=simulate(l,done);quick();heavy()}
+function heavy(){const p=P(),l=p.subs.map(clean),done=p.done/100,t=+p.target;if(!l.length)return;const med=quant(cur,.5);$('med').textContent=at(med);$('range').textContent=`${p.sample?'Placeholder ranks, not yours yet':'Middle estimate'}. 8 in 10 simulated years land between ${at(quant(cur,.1))} and ${at(quant(cur,.9))}.`;
+ const d=l.map(s=>subject(s,done));l.forEach((s,i)=>{const e=$('e'+i);if(e)e.innerHTML=`<b>${mark(s.c,d[i].hsc)}</b><br>scales to ${d[i].scaled.toFixed(1)}/50`});
+ const sol=solve(l,done,t),slack=sol.ok&&sol.d<0;
+ $('nh').textContent=!sol.ok?`${f2(t)} is out of reach on ranks alone`:slack?`You have room to slip and still hit ${f2(t)}`:`What ${f2(t)} takes`;
+ $('np').textContent=!sol.ok?`Even first in every subject puts your middle estimate at ${at(sol.best)}. You would also need to beat your rank in the exams.`:slack?'These are the lowest ranks that keep your middle estimate on target, if every subject slips by the same amount. Aim above them: at these ranks it is a coin flip.':'These ranks put your middle estimate on target, lifting every subject by the same amount in standard deviations. At these ranks it is a coin flip, so aim a few places higher.';
+ $('need').innerHTML=l.map((s,i)=>{const r=clamp(Math.floor(rankOf(sol.q[i],s.n)+1e-6),1,s.n),x=k=>s.n<2?100:100*(s.n-k)/(s.n-1),a=x(s.r),b=x(r),m=subject(s,done,qOf(r,s.n));return`<div class="need"><div><b>${esc(s.c)}</b></div><div><div class="trk"><u style="left:${Math.min(a,b)}%;width:${Math.abs(a-b)}%"></u><i style="left:${a}%"></i><i class="b" style="left:${b}%"></i></div><div class="ends"><span>Last of ${s.n}</span><span>1st</span></div></div><div><b>${s.r==r?'Hold rank '+r:`Rank ${s.r} to ${r}`}</b><br><span class="mut">HSC mark near ${mark(s.c,m.hsc)}</span></div></div>`}).join('');
+ const lev=l.map((s,i)=>{const z=l.map((y,j)=>j==i?{...y,r:Math.max(1,y.r-5)}:y);return[s.c,Math.max(0,quant(simulate(z,done),.5)-med),s.r]}).sort((a,b)=>b[1]-a[1]),mx=Math.max(.01,lev[0][1]);
+ $('lh').textContent=lev[0][1]<.01?'Where five places are worth the most':`Five places are worth the most in ${lev[0][0]}`;
+ $('lev').innerHTML=lev.map((x,i)=>`<div class="bar"><span>${esc(x[0])}</span><i class="${i?'':'h'}" style="width:${100*x[1]/mx}%"></i><b>${x[2]==1?'1st now':'+'+f2(x[1])}</b></div>`).join('');
+ const w=$('wsel'),v=w.value;w.innerHTML=l.map((s,i)=>`<option value="${i}">${esc(s.c)}</option>`).join('');w.value=+v<l.length&&v!==''?v:0;work(l,done)}
+let tm,th;const later=()=>{clearTimeout(tm);tm=setTimeout(()=>{draw();save()},60)};
+const setT=a=>{S.target=clamp(Math.round(a*20)/20,30,99.95);quick();clearTimeout(th);th=setTimeout(()=>{heavy();save()},180)};
+$('rows').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;const i=+e.target.closest('.row').dataset.i;S.sample=false;if(k=='c'){S.subs[i]=mk(e.target.value);rows();$('c'+i).focus()}else S.subs[i][k]=e.target.value;later()});
+$('rows').addEventListener('change',e=>{const k=e.target.dataset.k;if(k!='r'&&k!='n')return;const i=+e.target.closest('.row').dataset.i,s=clean(S.subs[i]);S.subs[i].r=s.r;S.subs[i].n=s.n;$('r'+i).value=s.r;$('n'+i).value=s.n;later()});
+$('r27rows').addEventListener('input',e=>{const c=e.target.dataset.c,f=e.target.dataset.f;if(!c)return;if(e.target.value==='')delete S.r27[f][c];else S.r27[f][c]=e.target.value;clearTimeout(tm);tm=setTimeout(()=>{useSchool();const a=document.activeElement?.id;rows();draw();save();if(a&&$(a)){const x=$(a);x.focus();const v=x.value;x.value='';x.value=v}},400)});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.sch){S.school=b.dataset.sch;useSchool()}else if(b.dataset.t)return setT(+b.dataset.t);else if(b.dataset.del)S.subs.length>1&&S.subs.splice(+b.dataset.del,1);
+ else if(b.id=='add'){if(S.subs.length<MAXS)S.subs.push(mk(Object.keys(SCH.k).sort((x,y)=>SCH.k[y]-SCH.k[x]).find(c=>!S.subs.some(s=>s.c==c)&&!/Math|English/.test(c))||'Biology'))}
+ else if(b.id=='reset'){const k=S.school,r27=S.r27;S=fresh();S.school=k;S.r27=r27;useSchool()}else return;rows();draw();save()});
+$('target').addEventListener('input',e=>setT(toA(+e.target.value)));
+$('tnum').addEventListener('change',e=>{const v=+e.target.value;if(v>0)setT(v);e.target.value=f2(S.target)});
+$('done').addEventListener('input',e=>{S.done=+e.target.value;$('dout').textContent=S.done+'%';later()});
+{const svg=$('curve');let dn=false;const mv=e=>{const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)*(svg.viewBox.baseVal?.width||r.width)/r.width;setT(LO+(x-XW[0])/(XW[1]-XW[0])*(100-LO))};
+ svg.addEventListener('pointerdown',e=>{dn=true;svg.setPointerCapture(e.pointerId);mv(e)});svg.addEventListener('pointermove',e=>dn&&mv(e));svg.addEventListener('pointerup',()=>dn=false);svg.addEventListener('pointercancel',()=>dn=false)}
+$('wsel').addEventListener('change',()=>work(S.subs.map(clean),S.done/100));
+const ro=new ResizeObserver(curve);ro.observe($('curve'));
+function start(d){if(good(d))S=d;else{try{const x=JSON.parse(localStorage.getItem(KEY));if(good(x))S=x}catch(e){}}S.r27=S.r27||{n:{},avg:{}};useSchool();rows();draw()}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>S);hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>
