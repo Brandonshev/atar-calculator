@@ -1,5 +1,5 @@
-# ATAR reverse engineer
+# ATAR Calculator
 
-Live site: https://brandonshev.github.io/atar/
+Live site: https://brandonshev.github.io/atar-calculator/
 
-A statistical ATAR calculator for NSW HSC students, built from UAC 2026 scaling data and the 2026 top-band results of the top 10 NSW schools. Built output only; the source lives in a private repo.
+A school-specific statistical ATAR predictor for NSW HSC students, built from UAC 2026 scaling data and school HSC results. Built output only; the source lives in a private repo.

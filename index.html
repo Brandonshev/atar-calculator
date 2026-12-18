@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ATAR reverse engineer</title>
+<title>ATAR Calculator</title>
 <meta name="claude:search" content="A school-specific statistical ATAR predictor for NSW HSC students. Pick a school, enter subjects and internal ranks, and a Monte Carlo model predicts exam, moderated assessment, HSC and scaled marks and the ATAR as a probability curve, then works backwards to the ranks a target needs. Black, white and highlighter yellow, with the full maths, method and validation shown. Also known as an HSC scaling calculator or ATAR estimator.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
@@ -36,7 +36,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--ink);hei
 @media(max-width:640px){.thr{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 <section class="band">
- <div class="top"><h1>ATAR reverse engineer</h1><a href="#settings" class="chip" id="schchip"></a></div>
+ <div class="top"><h1>ATAR Calculator</h1><a href="#settings" class="chip" id="schchip"></a></div>
  <div class="read"><div><div class="big" id="med">–</div><div id="range" class="mut"></div></div>
  <div><div class="big"><mark id="prob">–</mark></div><div id="problab" class="mut">Chance of target</div></div></div>
  <svg id="curve" role="img" aria-label="Probability curve of the predicted ATAR, with the area at or above the target highlighted"></svg>
@@ -120,7 +120,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--ink);hei
 <style>.cols{columns:2 420px;column-gap:48px}.cols .bar{break-inside:avoid}</style>
 <section class="band pl"><h2 id="sh"></h2><p id="sp"></p><div class="cols" id="sch"></div></section>
 
-<section class="band"><p class="mut">v2.0.0, 18 December 2026. A guide, not a prediction from UAC, NESA or any school. Sources: <a style="color:inherit" href="https://uac.edu.au/assets/documents/scaling-reports/preliminary-report-on-the-scaling-of-the-hsc.pdf">UAC 2026 scaling report</a>, <a style="color:inherit" href="https://uac.edu.au/assets/documents/scaling-reports/scaling-report-2025-nsw-hsc.pdf">UAC 2025 scaling report</a> (rules and moderation), <a style="color:inherit" href="https://issuu.com/reddamhousesydney/docs/2026_hsc_results_report">Reddam House 2026 HSC Results Report</a>, <a style="color:inherit" href="https://www.hscninja.com/honour/roll/school/list/year/2026">2026 Distinguished Achievers counts</a>, <a style="color:inherit" href="https://noteflow.study/blog/hsc-results-day-2026">2026 school rankings</a>.</p></section>
+<section class="band"><p class="mut">v2.0.1, 18 December 2026. A guide, not a prediction from UAC, NESA or any school. Sources: <a style="color:inherit" href="https://uac.edu.au/assets/documents/scaling-reports/preliminary-report-on-the-scaling-of-the-hsc.pdf">UAC 2026 scaling report</a>, <a style="color:inherit" href="https://uac.edu.au/assets/documents/scaling-reports/scaling-report-2025-nsw-hsc.pdf">UAC 2025 scaling report</a> (rules and moderation), <a style="color:inherit" href="https://issuu.com/reddamhousesydney/docs/2026_hsc_results_report">Reddam House 2026 HSC Results Report</a>, <a style="color:inherit" href="https://www.hscninja.com/honour/roll/school/list/year/2026">2026 Distinguished Achievers counts</a>, <a style="color:inherit" href="https://noteflow.study/blog/hsc-results-day-2026">2026 school rankings</a>.</p></section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script>
